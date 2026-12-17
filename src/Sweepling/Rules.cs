@@ -15,6 +15,8 @@ public sealed class Rule
     public bool Ticked { get; set; }
     public bool Custom { get; set; }
     public bool RecycleBin { get; set; }
+    /// <summary>Delivery Optimization's cache: measured like a folder, cleaned by Windows' own command.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool DeliveryOptimization { get; set; }
     public List<string> NotWhileRunning { get; set; } = [];
     public string Note { get; set; } = "";
 }
@@ -31,7 +33,10 @@ public static class BuiltIn
             new() { Id="wer", Name="Windows error reports", Group="Windows", Paths=[@"%ProgramData%\Microsoft\Windows\WER\ReportArchive", @"%ProgramData%\Microsoft\Windows\WER\ReportQueue", L+@"\Microsoft\Windows\WER\ReportArchive", L+@"\Microsoft\Windows\WER\ReportQueue"], MinAgeHours=24, Note="May need administrator" },
             new() { Id="minidump", Name="Blue screen minidumps", Group="Windows", Paths=[W+@"\Minidump"], Patterns=["*.dmp"], KeepNewest=3, Note="Keeps newest 3; needs administrator" },
             new() { Id="wu", Name="Windows Update downloads", Group="Windows", Paths=[W+@"\SoftwareDistribution\Download"], MinAgeHours=240, Note="Older than 10 days; needs administrator" },
-            new() { Id="bin", Name="Recycle Bin", Group="Windows", RecycleBin=true, Note="Empties it for good" },
+            new() { Id="dosvc", Name="Delivery Optimization files", Group="Windows", DeliveryOptimization=true,
+                    Paths=[W+@"\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache"],
+                    Note="Update files Windows keeps to share with other PCs; needs administrator" },
+            new() { Id="bin",Name="Recycle Bin", Group="Windows", RecycleBin=true, Note="Empties it for good" },
             new() { Id="appdumps", Name="App crash dumps", Group="Crash dumps", Paths=[L+@"\CrashDumps"], Patterns=["*.dmp"], KeepNewest=3, Ticked=true, Note="Keeps newest 3" },
             new() { Id="d3d", Name="DirectX shader cache", Group="Shader caches", Paths=[L+@"\D3DSCache"], MinAgeHours=168, Note="Unused 7 days; may stutter while rebuilding" },
             new() { Id="nv", Name="NVIDIA shader cache", Group="Shader caches", Paths=[L+@"\NVIDIA\DXCache", L+@"\NVIDIA\GLCache", @"%USERPROFILE%\AppData\LocalLow\NVIDIA\PerDriverVersion\DXCache"], MinAgeHours=168, Note="Unused 7 days; may stutter while rebuilding" },

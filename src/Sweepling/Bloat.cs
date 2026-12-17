@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 namespace Sweepling;
@@ -21,7 +21,7 @@ public sealed record Uninstall(string Name, string Command);
 
 public static class Bloat
 {
-    const string Asked = "The ones you asked about", Other = "Other preinstalled apps", Promo = "Promoted third-party apps";
+    const string Asked = "Most often removed", Other = "Other preinstalled apps", Promo = "Promoted third-party apps";
 
     public static List<BloatItem> All() =>
     [

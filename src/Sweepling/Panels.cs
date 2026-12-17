@@ -136,12 +136,47 @@ public sealed class GamingPanel : UserControl
             return;
         }
         if (Ui.NeedsAdmin(this, todo.Any(t => t.Admin))) return;
+        var firstTime = applying && u.RestorePoint == null;
         var text = (applying ? "Turn these on?" : "Undo these, putting back what was there before?") + "\n\n" +
-                   string.Join("\n", todo.Select(t => "  " + t.Name));
+                   string.Join("\n", todo.Select(t => "  " + t.Name)) +
+                   (firstTime ? "\n\nFirst, Sweepling makes a Windows restore point, so you can roll the whole PC back if anything goes wrong." : "");
         if (MessageBox.Show(this, text, "Sweepling", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
-        Busy(true, applying ? "Working a little magic..." : "Putting things back...");
         var log = new List<string>();
+        if (firstTime)
+        {
+            Busy(true, "Making a restore point (this can take a minute)...");
+            var (res, detail) = await Task.Run(() => Restore.Make(false));
+            Busy(false);
+            if (res == RestoreResult.Off)
+            {
+                var a = MessageBox.Show(this, "System Restore is turned off on this PC, so there is nothing to roll back to.\n\n" +
+                    "Turn System Restore on for the Windows drive and make a restore point now? It uses a little disk space (Windows manages how much).\n\n" +
+                    "Yes: turn it on and make one.   No: carry on without one.   Cancel: change nothing.",
+                    "Sweepling", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (a == DialogResult.Cancel) return;
+                if (a == DialogResult.Yes)
+                {
+                    Busy(true, "Turning on System Restore and making a restore point...");
+                    (res, detail) = await Task.Run(() => Restore.Make(true));
+                    Busy(false);
+                }
+            }
+            switch (res)
+            {
+                case RestoreResult.Made: log.Add("OK    Made a restore point: \"Before Sweepling tweaks\""); break;
+                case RestoreResult.Recent: log.Add("OK    Windows already made a restore point in the last 24 hours, so that one covers this"); break;
+                case RestoreResult.Off: log.Add("NOTE  No restore point: System Restore is off"); break;
+                default:
+                    if (MessageBox.Show(this, $"Sweepling couldn't make a restore point:\n{detail}\n\nApply the tweaks anyway? Each one can still be undone.",
+                        "Sweepling", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                    log.Add($"NOTE  No restore point: {detail}");
+                    break;
+            }
+            if (res is RestoreResult.Made or RestoreResult.Recent) { u.RestorePoint = DateTime.Now; Store.Save("tweaks-undo.json", u); }
+        }
+
+        Busy(true, applying ? "Working a little magic..." : "Putting things back...");
         var openTaskbarSettings = false;
         try
         {

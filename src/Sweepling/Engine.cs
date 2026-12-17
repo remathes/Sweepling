@@ -148,6 +148,17 @@ public static class Engine
             c.Log.Add($"{r.Name}: {(c.Skipped == 0 ? "emptied" : "could not be emptied")}, {Fmt.Size(c.Bytes)}");
             return c;
         }
+        if (r.DeliveryOptimization)
+        {
+            // The Delivery Optimization service owns these files; its own command clears them safely.
+            var (code, outp) = Cmd.PowerShell("Delete-DeliveryOptimizationCache -Force");
+            var left = s.Roots.SelectMany(root => Walk(root)).Sum(f => { try { return f.Length; } catch (IOException) { return 0L; } });
+            c.Bytes = Math.Max(0, s.Bytes - left);
+            c.Deleted = (int)s.Count;
+            if (code != 0) { c.Deleted = 0; c.Skipped = (int)s.Count; }
+            c.Log.Add(code == 0 ? $"{r.Name}: cleared {Fmt.Size(c.Bytes)}" : $"{r.Name}: could not be cleared ({outp.Trim()})");
+            return c;
+        }
         var okDirs = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var batch = new List<Item>();
         foreach (var i in s.Items)

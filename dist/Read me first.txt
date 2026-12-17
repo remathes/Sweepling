@@ -1,4 +1,4 @@
-SWEEPLING - a little magic to keep your PC clean and fast
+﻿SWEEPLING - a little magic to keep your PC clean and fast
 
 1. Unzip this folder anywhere (right-click > Extract All), for example to your Desktop or Documents.
 2. Double-click Sweepling.exe. Nothing to install. Needs 64-bit Windows 10 or 11.
@@ -9,12 +9,12 @@ The first time you open it, Windows may warn you because the app isn't signed:
   - "Allow this app to make changes?"      ->  Yes (it needs admin to change settings).
 
 What it does
-  Clean up             Scan finds junk files (temp files, crash dumps, browser caches for Chrome,
+  Clean up             Scan finds junk files (temp files, crash dumps, old Windows Update files, the Recycle Bin, browser caches for Chrome,
                        Edge, Firefox, Brave and Opera). Scanning deletes nothing. Clean asks first,
                        and tells you if a browser or Steam has to be closed. Cookies, logins and
                        history are never touched.
-  Optimize for gaming  Windows tweaks for games. Tick, then Apply. Each one can be undone with
-                       Undo. Security settings (Defender, Windows Update) are never touched.
+  Optimize for gaming  Windows tweaks for games. Tick, then Apply. A restore point is made the
+                       first time, and each tweak can be undone with Undo. Security settings (Defender, Windows Update) are never touched.
   Remove bloatware     Finds preinstalled apps like Teams, OneDrive, LinkedIn and Bing apps.
                        Nothing is removed until you tick it and press Remove. Removed apps can be
                        reinstalled from the Microsoft Store.

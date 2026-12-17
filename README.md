@@ -15,11 +15,19 @@ Windows asks for administrator once when it opens, because tweaks and app remova
 The exe is not code-signed, so Windows SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**.
 If you'd rather not trust a download, build it yourself from this source (see the end of this page).
 
+## Screenshots
+
+![Clean up](docs/clean-up.png)
+
+![Optimize for gaming](docs/gaming.png)
+
+![Remove bloatware](docs/bloatware.png)
+
 ## Pages (menu in the banner)
 
 **Clean up**
 - **Scan** deletes nothing. Right-click a row to see its files.
-- Covers Windows temp, error reports, crash dumps, shader caches, Steam, and the caches of Chrome, Edge, Firefox, Brave, Opera and Opera GX. Cookies, logins and history are never touched.
+- Covers Windows temp, error reports, crash dumps, old Windows Update downloads, Delivery Optimization files (cleared with Windows' own command), the Recycle Bin, shader caches, Steam, and the caches of Chrome, Edge, Firefox, Brave, Opera and Opera GX. Cookies, logins and history are never touched.
 - **Clean ticked** asks first. If a browser or Steam is open it names them ("Chrome and Brave are open and will be closed...") and asks:
   Yes closes them and cleans, No cleans everything else, Cancel stops. Files in use, or changed since the scan, are skipped.
 - **Add folder** makes your own rule: file types, age, how many to keep, Recycle Bin or not.
@@ -27,6 +35,7 @@ If you'd rather not trust a download, build it yourself from this source (see th
 **Optimize for gaming**
 - Each tweak shows whether it is On now. Tick, then **Apply ticked**. **Undo ticked** puts back exactly what was there before
   (saved in `tweaks-undo.json`), or the Windows default if Sweepling didn't make the change.
+- The first time you apply tweaks, Sweepling makes a Windows restore point first. If System Restore is off it asks before turning it on.
 - Never touches Defender, Memory Integrity or Windows Update.
 
 **Remove bloatware**

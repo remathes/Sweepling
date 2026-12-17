@@ -54,6 +54,12 @@ Engine.Clean(cs); Ok(File.Exists(cf) && File.Exists(late), "changed or added sin
 
 var ru = R(a); ru.NotWhileRunning = [Process.GetCurrentProcess().ProcessName];
 Ok(Engine.Scan(ru).Running != null && Engine.Clean(Engine.Scan(ru)).Deleted == 0 && File.Exists(fresh), "not cleaned while its program runs, and the scan names it");
+var dor = BuiltIn.All().Single(r => r.Id == "dosvc");
+Ok(dor.DeliveryOptimization && !dor.Ticked && dor.Paths.All(p => SafePaths.WhyNot(Environment.ExpandEnvironmentVariables(p), dor) == null), "Delivery Optimization rule exists, unticked, path allowed");
+var custom = System.Text.Json.JsonSerializer.Deserialize<Rule>("""{"Id":"x","DeliveryOptimization":true}""")!;
+Ok(!custom.DeliveryOptimization, "settings file can't turn a custom rule into the Delivery Optimization command");
+Ok(System.Text.Json.JsonSerializer.Deserialize<TweakUndo>("""{"RestorePoint":"2026-12-17T14:00:00"}""")!.RestorePoint != null &&
+   System.Text.Json.JsonSerializer.Deserialize<TweakUndo>("{}")!.RestorePoint == null, "restore point date saved in undo file");
 Ok(Engine.AppName("brave") == "Brave" && BuiltIn.All().Any(r => r.Id == "brave") && BuiltIn.All().Any(r => r.Id == "opera") && BuiltIn.All().Any(r => r.Id == "firefox") && BuiltIn.All().Any(r => r.Id == "chrome"), "Chrome, Edge, Firefox, Brave and Opera rules exist");
 var dummy = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
 Ok(Engine.CloseApps(["PING"], 2000).Count == 0 && dummy.WaitForExit(5000), "closes a running program it was asked to close");

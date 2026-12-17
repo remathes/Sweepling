@@ -31,6 +31,33 @@ public sealed class TweakUndo
     public Dictionary<string, Dictionary<string, string?>> Old { get; set; } = [];
     public string? OldScheme { get; set; }
     public string? AppliedScheme { get; set; }
+    /// <summary>When Sweepling made a restore point before its first tweak, so it isn't repeated every time.</summary>
+    public DateTime? RestorePoint { get; set; }
+}
+
+public enum RestoreResult { Made, Recent, Off, Failed }
+
+public static class Restore
+{
+    /// <summary>Makes a System Restore point. With turnOn, first switches System Restore on for the Windows drive.</summary>
+    public static (RestoreResult Result, string Detail) Make(bool turnOn)
+    {
+        var script = """
+            $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
+            if (TURNON) { Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop }
+            elseif ((Get-ItemProperty $key -ErrorAction SilentlyContinue).RPSessionInterval -ne 1) { 'OFF'; return }
+            try {
+                Checkpoint-Computer -Description 'Before Sweepling tweaks' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningVariable w 3>$null
+                if ($w) { 'RECENT' } else { 'MADE' }
+            } catch { 'FAIL ' + $_.Exception.Message }
+            """.Replace("TURNON", turnOn ? "$true" : "$false");
+        var (code, outp) = Cmd.PowerShell(script, 300000);
+        var o = outp.Trim();
+        return o.StartsWith("MADE") ? (RestoreResult.Made, "")
+             : o.StartsWith("RECENT") ? (RestoreResult.Recent, "")
+             : o.StartsWith("OFF") ? (RestoreResult.Off, "")
+             : (RestoreResult.Failed, o.StartsWith("FAIL ") ? o[5..] : code != 0 ? o : "unknown error");
+    }
 }
 
 public static class Tweaks
