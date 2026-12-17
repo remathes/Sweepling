@@ -10,6 +10,13 @@ public sealed class Settings
     public double AlertGB { get; set; } = 1;
     public double DriveAlertGB { get; set; } = 15;
     public bool Paused { get; set; }
+    /// <summary>Look for a newer Sweepling on GitHub when the window opens.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>A newer version the user chose to skip.</summary>
+    public string? SkipVersion { get; set; }
+    /// <summary>What "Ready to play" closed last time (app ids), so it remembers.</summary>
+    public List<string>? PlayClose { get; set; }
+    public bool PlayPower { get; set; } = true;
 }
 
 public sealed record Sample(DateTime T, long B);

@@ -60,6 +60,48 @@ var custom = System.Text.Json.JsonSerializer.Deserialize<Rule>("""{"Id":"x","Del
 Ok(!custom.DeliveryOptimization, "settings file can't turn a custom rule into the Delivery Optimization command");
 Ok(System.Text.Json.JsonSerializer.Deserialize<TweakUndo>("""{"RestorePoint":"2026-12-17T14:00:00"}""")!.RestorePoint != null &&
    System.Text.Json.JsonSerializer.Deserialize<TweakUndo>("{}")!.RestorePoint == null, "restore point date saved in undo file");
+// --- 0.4.0 ---
+var wc = Dir("epic"); Directory.CreateDirectory(wc + @"\Saved\webcache_4430"); Directory.CreateDirectory(wc + @"\Saved\webcache"); Directory.CreateDirectory(wc + @"\Saved\Config");
+var wcx = Engine.Expand(wc + @"\Saved\webcache*");
+Ok(wcx.Count == 2 && !wcx.Any(p => p.EndsWith("Config")), "folder wildcard like webcache* matches only those folders");
+Ok(BuiltIn.All().Where(r => r.Group == "Game launchers" && r.Id != "steam-web").All(r => r.NotWhileRunning.Count > 0 && r.MinAgeHours >= 24 && r.Paths.All(p => SafePaths.WhyNot(Environment.ExpandEnvironmentVariables(p).Replace("*", "x"), r) == null)),
+   "game launcher rules: close-first, 1 day old, paths allowed");
+Ok(!BuiltIn.All().Any(r => r.Id == "epic") || Directory.Exists(Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\EpicGamesLauncher")), "launcher rules only listed when installed");
+
+Ok(Stats.Load().Since == null && Stats.Load().Summary() == "", "no savings shown before the first clean");
+Stats.Add(3L << 30); Stats.Add(1L << 30);
+var st = Stats.Load();
+Ok(st.Freed == 4L << 30 && st.Cleans == 2 && st.Summary().StartsWith("Swept 4.00 GB since"), "savings add up across cleans");
+File.Delete(Path.Combine(Store.Dir, "stats.json")); // so screenshots don't show the test's made-up total
+
+// Weekly clean: only a throwaway custom rule is ticked; every built-in one is unticked so nothing real is cleaned.
+var wk = Dir("weekly"); var wkOld = Put(wk + @"\old.tmp", 1000, 100); var wkLocked = Dir("weekly-locked"); var wkKeep = Put(wkLocked + @"\x.tmp", 1000, 100);
+var wkRule = R(wk); wkRule.Id = "wk"; var wkBusy = R(wkLocked); wkBusy.Id = "wkb"; wkBusy.NotWhileRunning = [Process.GetCurrentProcess().ProcessName];
+var wkSet = new Settings { Custom = [wkRule, wkBusy], Ticks = BuiltIn.All().ToDictionary(r => r.Id, _ => false) };
+wkSet.Ticks["wk"] = wkSet.Ticks["wkb"] = true;
+var wkLog = AutoClean.Run(wkSet);
+Ok(!File.Exists(wkOld) && File.Exists(wkKeep) && wkLog.Any(l => l.Contains("skipped")) && Stats.Load().Freed >= 1000, "weekly clean cleans what's ticked, skips open programs, adds to the total");
+File.Delete(Path.Combine(Store.Dir, "stats.json"));
+
+var stRegs = @"Software\SweeplingTest\Approved";
+var fakeApp = new StartupApp("Test", "x.exe", "", false, Microsoft.Win32.RegistryHive.CurrentUser, stRegs, "Test", true);
+Ok(Startup.IsEnabled(fakeApp.ApprovedHive, stRegs, "Test"), "startup app with no record counts as on");
+Startup.SetEnabled(fakeApp, false); var offNow = !Startup.IsEnabled(fakeApp.ApprovedHive, stRegs, "Test");
+Startup.SetEnabled(fakeApp, true); var onNow = Startup.IsEnabled(fakeApp.ApprovedHive, stRegs, "Test");
+Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\SweeplingTest\Approved", false);
+Ok(offNow && onNow, "startup app turned off and back on, the way Task Manager does it");
+Ok(Startup.ExeOf("\"C:\\Program Files\\App\\app.exe\" --min") == @"C:\Program Files\App\app.exe" && Startup.ExeOf(@"C:\Tools\run.exe /tray") == @"C:\Tools\run.exe", "startup command's program found");
+Ok(Startup.All() is { } sa && sa.All(x => x.Name.Length > 0), $"reads this PC's startup apps ({Startup.All().Count})");
+
+Ok(new Gpu("NVIDIA GeForce RTX 4070", "32.0.15.6636", null).Display == "566.36" && new Gpu("AMD Radeon RX 7800 XT", "31.0.24027.1012", null).Display == "31.0.24027.1012", "driver version shown NVIDIA's way");
+var gpus = Gpu.Find();
+Ok(gpus.All(g => g.Vendor != ""), $"graphics found: {string.Join("; ", gpus.Select(g => $"{g.Name} {g.Display} {g.AgeDays} days"))}");
+
+Ok(Updates.Parse("v0.10.2") is { } pv && pv > Updates.Parse("v0.9.9")! && Updates.Parse("nonsense") == null, "release tags compare as versions");
+var gt = Tweaks.Gaming();
+Ok(gt.Where(t => t.Group == "Privacy").Count() == 5 && gt.Select(t => t.Id).Distinct().Count() == gt.Count, "privacy tweaks listed, ids unique");
+Ok(Bloat.All().All(b => b.Setting != null || b.Id is "skype" or "promo" || Bloat.GetAgainUrl(b) != null) && Bloat.GetAgainUrl(Bloat.All().Single(b => b.Id == "skype")) == null,
+   "every removable app has a way back (except retired Skype)");
 Ok(Engine.AppName("brave") == "Brave" && BuiltIn.All().Any(r => r.Id == "brave") && BuiltIn.All().Any(r => r.Id == "opera") && BuiltIn.All().Any(r => r.Id == "firefox") && BuiltIn.All().Any(r => r.Id == "chrome"), "Chrome, Edge, Firefox, Brave and Opera rules exist");
 var dummy = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
 Ok(Engine.CloseApps(["PING"], 2000).Count == 0 && dummy.WaitForExit(5000), "closes a running program it was asked to close");
@@ -143,7 +185,7 @@ if (args.Length > 1)
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles();
         using var f = new MainForm(new Settings(), new Watcher([]));
         f.Shown += async (_, _) => { await f.ScanAsync(); using var b = new Bitmap(f.Width, f.Height); f.DrawToBitmap(b, new(0, 0, f.Width, f.Height)); b.Save(args[1], ImageFormat.Png);
-            for (int ti = 1; ti < 3; ti++)
+            for (int ti = 1; ti < 4; ti++)
             {
                 f.ShowPage(ti); await Task.Delay(ti == 2 ? 8000 : 2000);
                 using var tb = new Bitmap(f.Width, f.Height); f.DrawToBitmap(tb, new(0, 0, f.Width, f.Height));

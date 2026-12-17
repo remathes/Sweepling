@@ -1,0 +1,47 @@
+# Builds Sweepling.exe on GitHub's own Windows machines, so anyone can see the download comes from this source.
+# - Every push and pull request: build, to catch mistakes early.
+# - Every published release: build, zip with "Read me first.txt", and attach Sweepling.zip to that release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: write   # to attach the zip to a release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the single exe
+        run: dotnet publish src/Sweepling -c Release -o dist/single
+
+      - name: Zip it with the readme
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out/Sweepling -Force | Out-Null
+          Copy-Item dist/single/Sweepling.exe, "dist/Read me first.txt" out/Sweepling
+          Compress-Archive -Path out/Sweepling -DestinationPath out/Sweepling.zip -Force
+          Get-FileHash out/Sweepling/Sweepling.exe -Algorithm SHA256 | Format-List
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sweepling
+          path: out/Sweepling.zip
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" out/Sweepling.zip --clobber --repo "${{ github.repository }}"

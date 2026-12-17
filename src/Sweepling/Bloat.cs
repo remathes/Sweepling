@@ -13,6 +13,8 @@ public sealed class BloatItem
     public List<string> Appx { get; init; } = [];
     public string? Program { get; init; }
     public Tweak? Setting { get; init; }
+    /// <summary>Where to get it back: a web page or Store search. Empty means there is nowhere (retired).</summary>
+    public string? GetAgain { get; init; }
     public bool Ticked { get; init; }
 }
 
@@ -21,30 +23,31 @@ public sealed record Uninstall(string Name, string Command);
 
 public static class Bloat
 {
+    const string TeamsUrl = "https://www.microsoft.com/microsoft-teams/download-app";
     const string Asked = "Most often removed", Other = "Other preinstalled apps", Promo = "Promoted third-party apps";
 
     public static List<BloatItem> All() =>
     [
-        new() { Id="skype", Group=Asked, Ticked=true, Name="Skype", Appx=["Microsoft.SkypeApp"], Program=@"^Skype( version [\d.]+)?$" },
+        new() { Id="skype", Group=Asked, Ticked=true, Name="Skype", Appx=["Microsoft.SkypeApp"], Program=@"^Skype( version [\d.]+)?$", GetAgain="" },
         new() { Id="teams", Group=Asked, Ticked=true, Name="Microsoft Teams (personal and work)", Appx=["MicrosoftTeams", "MSTeams", "Microsoft.Teams*"],
-            Program=@"^(Microsoft Teams( classic)?|Teams Machine-Wide Installer)$" },
-        new() { Id="teamsaddin", Group=Asked, Ticked=true, Name="Teams Meeting add-in for Outlook", Program=@"^Microsoft Teams Meeting Add-in" },
-        new() { Id="onedrive", Group=Asked, Ticked=true, Name="OneDrive", Program=@"^Microsoft OneDrive$",
+            Program=@"^(Microsoft Teams( classic)?|Teams Machine-Wide Installer)$", GetAgain=TeamsUrl },
+        new() { Id="teamsaddin", Group=Asked, Ticked=true, Name="Teams Meeting add-in for Outlook", Program=@"^Microsoft Teams Meeting Add-in", GetAgain=TeamsUrl },
+        new() { Id="onedrive", Group=Asked, Ticked=true, Name="OneDrive", Program=@"^Microsoft OneDrive$", GetAgain="https://www.microsoft.com/microsoft-365/onedrive/download",
             Note="Files that are only in the cloud stop showing in File Explorer. They stay safe online at onedrive.com." },
         new() { Id="linkedin", Group=Asked, Ticked=true, Name="LinkedIn", Appx=["7EE7776C.LinkedInforWindows"] },
         new() { Id="bingapps", Group=Asked, Ticked=true, Name="Bing apps (News, Weather, Search and others)",
             Appx=["Microsoft.BingNews", "Microsoft.BingWeather", "Microsoft.BingSearch", "Microsoft.BingFinance", "Microsoft.BingSports",
-                  "Microsoft.BingTravel", "Microsoft.BingFoodAndDrink", "Microsoft.BingHealthAndFitness", "Microsoft.BingTranslator"] },
+                  "Microsoft.BingTravel", "Microsoft.BingFoodAndDrink", "Microsoft.BingHealthAndFitness", "Microsoft.BingTranslator"], GetAgain=Links.StoreSearch("MSN Weather") },
         new() { Id="bingsearch", Group=Asked, Ticked=true, Name="Bing web results in Start search", Setting=Tweaks.BingSearch(),
             Note="A setting, not an app: Start search shows only what's on your PC." },
 
         new() { Id="copilot", Group=Other, Name="Copilot app", Appx=["Microsoft.Copilot", "Microsoft.Windows.Ai.Copilot.Provider"] },
-        new() { Id="officehub", Group=Other, Name="Microsoft 365 (Office) hub", Appx=["Microsoft.MicrosoftOfficeHub"], Note="Only the ad app; installed Office stays." },
+        new() { Id="officehub", Group=Other, Name="Microsoft 365 (Office) hub", Appx=["Microsoft.MicrosoftOfficeHub"], GetAgain=Links.StoreSearch("Microsoft 365"), Note="Only the ad app; installed Office stays." },
         new() { Id="clipchamp", Group=Other, Name="Clipchamp video editor", Appx=["Clipchamp.Clipchamp"] },
         new() { Id="solitaire", Group=Other, Name="Solitaire Collection", Appx=["Microsoft.MicrosoftSolitaireCollection"] },
-        new() { Id="tips", Group=Other, Name="Get Help and Tips", Appx=["Microsoft.GetHelp", "Microsoft.Getstarted"] },
+        new() { Id="tips", Group=Other, Name="Get Help and Tips", Appx=["Microsoft.GetHelp", "Microsoft.Getstarted"], GetAgain=Links.StoreSearch("Get Help") },
         new() { Id="feedback", Group=Other, Name="Feedback Hub", Appx=["Microsoft.WindowsFeedbackHub"] },
-        new() { Id="mail", Group=Other, Name="Mail, Calendar and new Outlook", Appx=["microsoft.windowscommunicationsapps", "Microsoft.OutlookForWindows"],
+        new() { Id="mail", Group=Other, Name="Mail, Calendar and new Outlook", Appx=["microsoft.windowscommunicationsapps", "Microsoft.OutlookForWindows"], GetAgain=Links.StoreSearch("Outlook for Windows"),
             Note="Leave this if you read email in these apps." },
         new() { Id="maps", Group=Other, Name="Maps", Appx=["Microsoft.WindowsMaps"] },
         new() { Id="people", Group=Other, Name="People", Appx=["Microsoft.People"] },
@@ -57,8 +60,11 @@ public static class Bloat
 
         new() { Id="promo", Group=Promo, Name="Promoted apps (Spotify, TikTok, Disney+ and others)",
             Appx=["SpotifyAB.SpotifyMusic", "Disney.37853FA22FAF4", "BytedancePte.Ltd.TikTok", "Facebook.Instagram*", "Facebook.Facebook*",
-                  "AmazonVideo.PrimeVideo", "king.com.*"], Note="Spotify, Disney+, TikTok, Instagram, Facebook, Prime Video, Candy Crush, and their Start menu placeholders." },
+                  "AmazonVideo.PrimeVideo", "king.com.*"], GetAgain="", Note="Spotify, Disney+, TikTok, Instagram, Facebook, Prime Video, Candy Crush, and their Start menu placeholders." },
     ];
+
+    /// <summary>Where to get an app back, or null when there is nowhere.</summary>
+    public static string? GetAgainUrl(BloatItem b) => b.GetAgain is { } g ? (g.Length > 0 ? g : null) : b.Appx.Count > 0 ? Links.StoreSearch(b.Name) : null;
 
     // ---- what's installed ----
 

@@ -9,14 +9,21 @@ The first time you open it, Windows may warn you because the app isn't signed:
   - "Allow this app to make changes?"      ->  Yes (it needs admin to change settings).
 
 What it does
-  Clean up             Scan finds junk files (temp files, crash dumps, old Windows Update files, the Recycle Bin, browser caches for Chrome,
-                       Edge, Firefox, Brave and Opera). Scanning deletes nothing. Clean asks first,
-                       and tells you if a browser or Steam has to be closed. Cookies, logins and
-                       history are never touched.
-  Optimize for gaming  Windows tweaks for games. Tick, then Apply. A restore point is made the
-                       first time, and each tweak can be undone with Undo. Security settings (Defender, Windows Update) are never touched.
+  Clean up             Scan finds junk: temp files, crash dumps, old Windows Update files, the
+                       Recycle Bin, browser caches (Chrome, Edge, Firefox, Brave, Opera) and game
+                       launcher caches (Steam, Battle.net, Epic, EA, GOG, Ubisoft, Riot).
+                       Scanning deletes nothing. Clean asks first, and tells you if a program has
+                       to be closed. Cookies, logins, history and games are never touched.
+                       Tick "Clean ticked items every week" to have it done every Sunday.
+  Optimize for gaming  Windows tweaks for games, less in the background, and more privacy.
+                       Tick, then Apply. A restore point is made the first time, and each tweak
+                       can be undone. "Ready to play" closes background apps before a game.
+                       Shows your graphics driver and links to a newer one.
+                       Security settings (Defender, Windows Update) are never touched.
   Remove bloatware     Finds preinstalled apps like Teams, OneDrive, LinkedIn and Bing apps.
-                       Nothing is removed until you tick it and press Remove. Removed apps can be
-                       reinstalled from the Microsoft Store.
+                       Nothing is removed until you tick it and press Remove.
+                       Changed your mind? "Get one back" takes you to where to reinstall it.
+  Startup apps         Choose which apps start when you sign in. Nothing is uninstalled.
 
+Sweepling tells you when a new version is out (it only asks GitHub for the latest version number).
 Your settings and a log of everything it did are kept in %LOCALAPPDATA%\Sweepling.

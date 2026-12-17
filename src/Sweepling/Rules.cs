@@ -58,7 +58,27 @@ public static class BuiltIn
             r.Add(new() { Id="steam-dumps", Name="Steam crash dumps", Group="Crash dumps", Paths=[steam+@"\dumps"], Patterns=["*.dmp"], KeepNewest=3, Ticked=true, Note="Keeps newest 3" });
             r.Add(new() { Id="steam-web", Name="Steam web cache", Group="Game launchers", Paths=[L+@"\Steam\htmlcache\Cache", L+@"\Steam\htmlcache\Code Cache", L+@"\Steam\htmlcache\*\Cache", L+@"\Steam\htmlcache\*\Code Cache"], NotWhileRunning=["steam","steamwebhelper"] });
         }
+        // Other launchers: listed only when installed. Their web caches and old logs rebuild on their own.
+        const string P = "%ProgramData%", X86 = "%ProgramFiles(x86)%";
+        Launcher("battlenet", "Battle.net cache and logs", L + @"\Battle.net", ["Battle.net"],
+            [L + @"\Battle.net\BrowserCaches", L + @"\Battle.net\Cache", L + @"\Battle.net\Logs", P + @"\Battle.net\Agent\Logs"]);
+        Launcher("epic", "Epic Games cache and logs", L + @"\EpicGamesLauncher", ["EpicGamesLauncher", "EpicWebHelper"],
+            [L + @"\EpicGamesLauncher\Saved\webcache*", L + @"\EpicGamesLauncher\Saved\Logs"]);
+        Launcher("ea", "EA app cache and logs", L + @"\Electronic Arts\EA Desktop", ["EADesktop", "EABackgroundService"],
+            [L + @"\Electronic Arts\EA Desktop\CEF\BrowserCache", L + @"\Electronic Arts\EA Desktop\Logs"]);
+        Launcher("gog", "GOG Galaxy cache and logs", P + @"\GOG.com\Galaxy", ["GalaxyClient", "GalaxyClient Helper"],
+            [P + @"\GOG.com\Galaxy\webcache", P + @"\GOG.com\Galaxy\logs"]);
+        Launcher("ubisoft", "Ubisoft Connect cache and logs", X86 + @"\Ubisoft\Ubisoft Game Launcher", ["upc", "UplayWebCore"],
+            [X86 + @"\Ubisoft\Ubisoft Game Launcher\cache\http", X86 + @"\Ubisoft\Ubisoft Game Launcher\logs"]);
+        Launcher("riot", "Riot Client logs", L + @"\Riot Games\Riot Client", ["RiotClientServices", "RiotClientUx"],
+            [L + @"\Riot Games\Riot Client\Logs"]);
         return r;
+
+        void Launcher(string id, string name, string home, List<string> exes, List<string> paths)
+        {
+            if (!Directory.Exists(Environment.ExpandEnvironmentVariables(home))) return;
+            r.Add(new() { Id = id, Name = name, Group = "Game launchers", Paths = paths, NotWhileRunning = exes, MinAgeHours = 24, Note = "Older than 1 day. Games and sign-ins are untouched" });
+        }
 
         void Browser(string exe, string name, string data) => r.Add(new()
         {

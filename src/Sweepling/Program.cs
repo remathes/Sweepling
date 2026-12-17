@@ -10,6 +10,8 @@ static class Program
     {
         // --report <file>: scan everything, write a summary, delete nothing.
         if (args is ["--report", var file]) { Report(file); return; }
+        // --clean: the weekly scheduled task. Cleans what is ticked, with no window, and logs it.
+        if (args is ["--clean"]) { Store.Log(AutoClean.Run(Store.Load<Settings>("settings.json"))); return; }
 
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sweepling.Show");
         using var mutex = new Mutex(false, @"Local\Sweepling.Single");

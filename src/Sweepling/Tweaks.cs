@@ -113,6 +113,26 @@ public static class Tweaks
         new() { Id="bgapps", Group="Less in the background", Name="Stop Store apps running in the background",
             Note="Apps like Phone Link may stop sending notifications.",
             Regs=[new(LM, @"SOFTWARE\Policies\Microsoft\Windows\AppPrivacy", "LetAppsRunInBackground", 2, null)] },
+
+        new() { Id="adid", Group="Privacy", Ticked=true, Name="Turn off advertising ID",
+            Note="Apps can't use a Windows-wide ID to show you personalized ads.",
+            Regs=[new(CU, @"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0, 1)] },
+        new() { Id="tailored", Group="Privacy", Ticked=true, Name="Turn off tailored experiences",
+            Note="Microsoft stops using your diagnostic data for personalized tips and offers.",
+            Regs=[new(CU, @"Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, 1)] },
+        new() { Id="activity", Group="Privacy", Ticked=true, Name="Turn off activity history",
+            Note="Windows stops keeping and uploading a history of the apps, files and sites you use.",
+            Regs=[new(LM, @"SOFTWARE\Policies\Microsoft\Windows\System", "PublishUserActivities", 0, null),
+                  new(LM, @"SOFTWARE\Policies\Microsoft\Windows\System", "UploadUserActivities", 0, null)] },
+        new() { Id="inking", Group="Privacy", Ticked=true, Name="Turn off typing and inking data collection", After="sign out",
+            Note="Stops Windows learning from what you type and write to build a personal dictionary. Suggestions get a little less personal.",
+            Regs=[new(CU, @"Software\Microsoft\InputPersonalization", "RestrictImplicitInkCollection", 1, 0),
+                  new(CU, @"Software\Microsoft\InputPersonalization", "RestrictImplicitTextCollection", 1, 0),
+                  new(CU, @"Software\Microsoft\InputPersonalization\TrainedDataStore", "HarvestContacts", 0, 1),
+                  new(CU, @"Software\Microsoft\Personalization\Settings", "AcceptedPrivacyPolicy", 0, 1)] },
+        new() { Id="language", Group="Privacy", Ticked=true, Name="Don't share your language list with websites",
+            Note="Websites show their usual language instead of one picked from your Windows languages.",
+            Regs=[new(CU, @"Control Panel\International\User Profile", "HttpAcceptLanguageOptOut", 1, null)] },
     ];
 
     public static Tweak BingSearch() => new()

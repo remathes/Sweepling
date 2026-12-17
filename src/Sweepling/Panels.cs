@@ -63,20 +63,26 @@ public sealed class GamingPanel : UserControl
 {
     readonly CheckGrid list = new();
     readonly Dictionary<string, DataGridViewRow> rows = [];
-    readonly Button apply = Theme.Primary("Apply ticked..."), undo = Theme.Secondary("Undo ticked..."), suggested = Theme.Secondary("Tick suggested"), refresh = Theme.Secondary("Refresh");
+    readonly Button apply = Theme.Primary("Apply ticked..."), undo = Theme.Secondary("Undo ticked..."), suggested = Theme.Secondary("Tick suggested"), refresh = Theme.Secondary("Refresh"),
+        play = Theme.Primary("Ready to play...");
     readonly Label status = Theme.Status("");
+    readonly LinkLabel gpu = new() { AutoSize = true, Margin = new(12, 12, 3, 3), Font = Theme.Ui(), LinkColor = Theme.PurpleDark, ActiveLinkColor = Theme.Night, ForeColor = Theme.Muted };
     readonly ProgressBar working = Theme.Working();
     readonly List<Tweak> tweaks = Tweaks.Gaming();
     readonly Dictionary<string, bool> on = [];
     readonly TweakUndo u;
+    readonly Settings set;
     bool busy, firstCheck = true;
 
-    public GamingPanel(TweakUndo undoStore)
+    public GamingPanel(TweakUndo undoStore, Settings settings)
     {
-        u = undoStore; Dock = DockStyle.Fill; BackColor = Theme.PageBg;
+        u = undoStore; set = settings; Dock = DockStyle.Fill; BackColor = Theme.PageBg;
         list.AddColumn("Tweak"); list.AddColumn("Now"); list.AddColumn("Needs"); list.AddColumn("What it does", fill: true);
-        Controls.Add(Theme.Page("Tick tweaks, then Apply. Nothing changes until you press Apply, and each one can be undone later. " +
-            "Security (Defender, Memory Integrity, Windows Update) is never touched.", list, Theme.Bar(apply, undo, suggested, refresh, working, status)));
+        Controls.Add(Theme.Page("Tweaks for games, less going on in the background, and more privacy. Tick, then Apply: nothing changes until you do, and each one can be undone. " +
+            "Security (Defender, Memory Integrity, Windows Update) is never touched.", list, Theme.Bar(apply, undo, suggested, refresh, play, working, status, gpu)));
+        play.Click += async (_, _) => await ReadyToPlayAsync();
+        gpu.LinkClicked += (_, _) => { if (gpu.Tag is string url) Links.Open(url); };
+        _ = ShowGpuAsync();
         apply.Click += async (_, _) => await Run(true);
         undo.Click += async (_, _) => await Run(false);
         refresh.Click += async (_, _) => await RefreshAsync();
@@ -122,7 +128,7 @@ public sealed class GamingPanel : UserControl
 
     void Busy(bool b, string? text = null)
     {
-        busy = b; apply.Enabled = undo.Enabled = refresh.Enabled = suggested.Enabled = list.Enabled = !b;
+        busy = b; apply.Enabled = undo.Enabled = refresh.Enabled = suggested.Enabled = play.Enabled = list.Enabled = !b;
         working.Visible = b;
         if (text != null) status.Text = text;
     }
@@ -213,6 +219,95 @@ public sealed class GamingPanel : UserControl
         if (openTaskbarSettings) OpenTaskbarSettings();
     }
 
+    async Task ShowGpuAsync()
+    {
+        var g = (await Task.Run(Gpu.Find)).FirstOrDefault();
+        if (g == null) return;
+        var age = g.AgeDays is { } d ? d < 45 ? "up to date" : $"{d / 30} months old" : "date unknown";
+        var old = g.AgeDays > 120;
+        gpu.Text = $"Graphics: {g.Name}, driver {g.Display} ({age}).  {(old ? "Get a newer driver" : "Check for a newer driver")}";
+        gpu.LinkArea = new(gpu.Text.LastIndexOf("  ", StringComparison.Ordinal) + 2, gpu.Text.Length);
+        gpu.ForeColor = old ? Color.FromArgb(176, 96, 0) : Theme.Muted;
+        gpu.Tag = g.DownloadUrl;
+    }
+
+    /// <summary>Closes background apps the user picks and switches to the High performance power plan.</summary>
+    async Task ReadyToPlayAsync()
+    {
+        var running = PlayApps.Where(a => a.Exes.Any(IsRunning)).ToList();
+        var power = tweaks.First(t => t.Power);
+        var powerOn = on.TryGetValue("power", out var p) && p;
+        if (running.Count == 0 && powerOn)
+        {
+            MessageBox.Show(this, "✨ All set: nothing is running in the background and the High performance plan is on. Have fun!", "Sweepling");
+            return;
+        }
+        var chosen = set.PlayClose ?? [.. PlayApps.Where(a => a.Default).Select(a => a.Id)];
+        using var f = new Form
+        {
+            Text = "Ready to play", StartPosition = FormStartPosition.CenterParent, Font = Theme.Ui(), BackColor = Theme.PageBg,
+            FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, AutoScaleMode = AutoScaleMode.Dpi,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new(14), Icon = Ui.AppIcon(SystemInformation.IconSize)
+        };
+        var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
+        col.Controls.Add(new Label { AutoSize = true, MaximumSize = new(f.LogicalToDeviceUnits(420), 0), ForeColor = Theme.Ink, Margin = new(0, 0, 0, 8),
+            Text = running.Count == 0 ? "Nothing else is running that's worth closing." : "Close these while you play? Save anything open in them first. They open again normally later." });
+        var boxes = running.Select(a => new CheckBox { Text = a.Name, Tag = a, Checked = chosen.Contains(a.Id), AutoSize = true, ForeColor = Theme.Ink }).ToList();
+        col.Controls.AddRange([.. boxes]);
+        var hp = new CheckBox { Text = "Switch to the High performance power plan (undo it on the list)", Checked = !powerOn && set.PlayPower, Enabled = !powerOn, AutoSize = true, ForeColor = Theme.Ink, Margin = new(3, 10, 3, 3) };
+        if (powerOn) hp.Text = "High performance power plan: already on";
+        col.Controls.Add(hp);
+        var go = Theme.Primary("Get ready"); go.DialogResult = DialogResult.OK;
+        var cancel = Theme.Secondary("Cancel"); cancel.DialogResult = DialogResult.Cancel;
+        var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new(0, 12, 0, 0) }; buttons.Controls.AddRange([go, cancel]);
+        col.Controls.Add(buttons);
+        f.Controls.Add(col); f.AcceptButton = go; f.CancelButton = cancel;
+        if (f.ShowDialog(this) != DialogResult.OK) return;
+
+        var close = boxes.Where(b => b.Checked).Select(b => (PlayApp)b.Tag!).ToList();
+        set.PlayClose = [.. chosen.Except(running.Select(a => a.Id)).Concat(close.Select(a => a.Id))];
+        if (!powerOn) set.PlayPower = hp.Checked;
+        Store.Save("settings.json", set);
+        var log = new List<string>();
+        Busy(true, "Getting ready...");
+        try
+        {
+            if (close.Count > 0)
+            {
+                var still = await Task.Run(() => Engine.CloseApps(close.SelectMany(a => a.Exes), 5000));
+                foreach (var a in close)
+                    log.Add(a.Exes.Any(still.Contains) ? $"FAIL  Couldn't close {a.Name}" : $"OK    Closed {a.Name}");
+            }
+            if (!powerOn && hp.Checked)
+                log.Add(await Task.Run(() =>
+                {
+                    try { Tweaks.Apply(power, u); Store.Save("tweaks-undo.json", u); return "OK    High performance power plan on"; }
+                    catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { return "FAIL  Power plan: " + e.Message; }
+                }));
+        }
+        finally { Store.Log(log.Select(l => "Play " + l)); Busy(false); }
+        await RefreshAsync();
+        Ui.ShowLog(this, "Sweepling", "Ready to play. Have fun!", log.Count > 0 ? log : ["Nothing needed changing."]);
+    }
+
+    sealed record PlayApp(string Id, string Name, string[] Exes, bool Default);
+
+    /// <summary>Apps worth closing before a game. Game launchers, Discord voice and audio tools are left alone unless picked.</summary>
+    static readonly List<PlayApp> PlayApps =
+    [
+        new("onedrive", "OneDrive (syncing pauses)", ["OneDrive"], true),
+        new("teams", "Microsoft Teams", ["ms-teams", "Teams"], true),
+        new("edge", "Microsoft Edge", ["msedge"], false),
+        new("chrome", "Google Chrome", ["chrome"], false),
+        new("brave", "Brave", ["brave"], false),
+        new("firefox", "Firefox", ["firefox"], false),
+        new("opera", "Opera", ["opera"], false),
+        new("spotify", "Spotify", ["Spotify"], false),
+        new("discord", "Discord", ["Discord"], false),
+    ];
+
+    static bool IsRunning(string exe) { var ps = System.Diagnostics.Process.GetProcessesByName(exe); foreach (var p in ps) p.Dispose(); return ps.Length > 0; }
+
     static void OpenTaskbarSettings()
     {
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:taskbar") { UseShellExecute = true }); }
@@ -223,7 +318,7 @@ public sealed class GamingPanel : UserControl
 public sealed class BloatPanel : UserControl
 {
     readonly CheckGrid list = new();
-    readonly Button scan = Theme.Secondary("Check what's installed"), remove = Theme.Primary("Remove ticked...");
+    readonly Button scan = Theme.Secondary("Check what's installed"), remove = Theme.Primary("Remove ticked..."), back = Theme.Secondary("Get one back...");
     readonly CheckBox everyone = new() { Text = "Also for other and new user accounts", Checked = true, AutoSize = true, Margin = new(8, 12, 3, 3), ForeColor = Theme.Ink };
     readonly Label status = Theme.Status("Press Check what's installed. Checking removes nothing.");
     readonly ProgressBar working = Theme.Working();
@@ -237,8 +332,18 @@ public sealed class BloatPanel : UserControl
         u = undoStore; Dock = DockStyle.Fill; BackColor = Theme.PageBg;
         list.AddColumn("App"); list.AddColumn("Status"); list.AddColumn("Notes", fill: true);
         Controls.Add(Theme.Page("Xbox, Microsoft Store, Game Bar, Photos and Calculator are not listed: games and Windows rely on them. " +
-            "Anything removed here can be reinstalled from the Microsoft Store or the maker's website.", list, Theme.Bar(remove, scan, everyone, working, status)));
+            "Changed your mind? Select an app and press Get one back.", list, Theme.Bar(remove, scan, back, everyone, working, status)));
         remove.Enabled = false;
+        back.Click += (_, _) => GetBack();
+        var menu = new ContextMenuStrip();
+        var again = menu.Items.Add("Get it back...", null, (_, _) => GetBack());
+        menu.Opening += (_, e) =>
+        {
+            if (list.SelectedTag is not BloatItem b) { e.Cancel = true; return; }
+            again.Text = b.Setting != null ? "Turn it back on" : "Get it back...";
+            again.Enabled = b.Setting != null || Bloat.GetAgainUrl(b) != null;
+        };
+        list.ContextMenuStrip = menu;
         scan.Click += async (_, _) => await ScanAsync();
         remove.Click += async (_, _) => await RemoveAsync();
         VisibleChanged += async (_, _) => { if (Visible && !scanned) await ScanAsync(); };
@@ -277,7 +382,7 @@ public sealed class BloatPanel : UserControl
 
     void Busy(bool b, string? text = null)
     {
-        busy = b; scan.Enabled = everyone.Enabled = list.Enabled = !b;
+        busy = b; scan.Enabled = everyone.Enabled = back.Enabled = list.Enabled = !b;
         remove.Enabled = !b && found != null;
         working.Visible = b;
         if (text != null) status.Text = text;
@@ -314,5 +419,91 @@ public sealed class BloatPanel : UserControl
         scanned = false;
         await ScanAsync();
         Ui.ShowLog(this, "Sweepling", "Finished. Restart the PC if anything still shows in the Start menu.", log);
+    }
+
+    /// <summary>Reinstall: opens the app's Store search or download page, or turns a setting back on.</summary>
+    void GetBack()
+    {
+        if (list.SelectedTag is not BloatItem b) { MessageBox.Show(this, "Select an app in the list first.", "Sweepling"); return; }
+        if (b.Setting != null)
+        {
+            if (MessageBox.Show(this, $"Turn {b.Name} back on?", "Sweepling", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try { Tweaks.Undo(b.Setting, u); Store.Save("tweaks-undo.json", u); Store.Log([$"Bloat OK    {b.Name}: turned back on"]); }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException) { MessageBox.Show(this, e.Message, "Sweepling"); }
+            if (found != null) Fill();
+            return;
+        }
+        if (Bloat.GetAgainUrl(b) is { } url) Links.Open(url);
+        else MessageBox.Show(this, b.Id == "skype" ? "Microsoft retired Skype in May 2025, so it can't be installed again. Microsoft Teams (free) replaced it."
+                                                   : "Search the Microsoft Store for the app you want back.", "Sweepling");
+    }
+}
+
+/// <summary>What starts when you sign in. Untick to stop it starting, like Task Manager's Startup tab: nothing is deleted.</summary>
+public sealed class StartupPanel : UserControl
+{
+    readonly CheckGrid list = new();
+    readonly Button apply = Theme.Primary("Apply changes..."), refresh = Theme.Secondary("Refresh"), more = Theme.Secondary("Windows startup settings");
+    readonly Label status = Theme.Status("");
+    bool loaded;
+
+    public StartupPanel()
+    {
+        Dock = DockStyle.Fill; BackColor = Theme.PageBg;
+        list.AddColumn("App"); list.AddColumn("Publisher"); list.AddColumn("Starts", fill: true);
+        Controls.Add(Theme.Page("Ticked apps start when you sign in. Untick the ones you don't need straight away, then Apply: " +
+            "they are not uninstalled, still open normally, and can be ticked again any time. Store apps' startup switches are in Windows startup settings.",
+            list, Theme.Bar(apply, refresh, more, status)));
+        apply.Click += (_, _) => ApplyChanges();
+        refresh.Click += (_, _) => Fill();
+        more.Click += (_, _) => Links.Open("ms-settings:startupapps");
+        list.TickChanged += (_, _) => ShowChanges();
+        VisibleChanged += (_, _) => { if (Visible && !loaded) Fill(); };
+    }
+
+    public void Fill()
+    {
+        loaded = true;
+        var apps = Startup.All();
+        list.Begin();
+        bool? group = null;
+        foreach (var a in apps)
+        {
+            if (a.Everyone != group) list.AddHeading((group = a.Everyone) == true ? "For everyone on this PC" : "For you");
+            var row = list.AddItem(a, a.Enabled, a.Name, a.Publisher, a.Command);
+            if (!a.Enabled) row.DefaultCellStyle.ForeColor = row.DefaultCellStyle.SelectionForeColor = Theme.Muted;
+        }
+        list.End();
+        var on = apps.Count(a => a.Enabled);
+        status.Text = apps.Count == 0 ? "Nothing starts with Windows from here." : $"{on} of {apps.Count} start with Windows";
+        apply.Enabled = false;
+    }
+
+    List<(StartupApp App, bool On)> Changes() =>
+        [.. list.Items.Where(r => r.Tag is StartupApp a && CheckGrid.IsTicked(r) != a.Enabled).Select(r => ((StartupApp)r.Tag!, CheckGrid.IsTicked(r)))];
+
+    void ShowChanges()
+    {
+        var n = Changes().Count;
+        apply.Enabled = n > 0;
+        if (n > 0) status.Text = $"{n} change{(n == 1 ? "" : "s")} to apply";
+    }
+
+    void ApplyChanges()
+    {
+        var c = Changes();
+        if (c.Count == 0) return;
+        if (Ui.NeedsAdmin(this, c.Any(x => x.App.Everyone))) return;
+        var text = string.Join("\n", c.Select(x => $"  {x.App.Name}: {(x.On ? "start with Windows" : "don't start with Windows")}"));
+        if (MessageBox.Show(this, "Make these changes? They take effect next time you sign in.\n\n" + text, "Sweepling", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        var log = new List<string>();
+        foreach (var (a, on) in c)
+        {
+            try { Startup.SetEnabled(a, on); log.Add($"OK    {a.Name}: {(on ? "starts" : "won't start")} with Windows"); }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException) { log.Add($"FAIL  {a.Name}: {e.Message}"); }
+        }
+        Store.Log(log.Select(l => "Startup " + l));
+        Fill();
+        Ui.ShowLog(this, "Sweepling", "Done. Changes take effect next time you sign in.", log);
     }
 }

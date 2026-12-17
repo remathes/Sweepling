@@ -47,10 +47,10 @@ public static class Engine
         var cur = new List<string> { parts[0] + "\\" };
         foreach (var s in parts.Skip(1).Where(s => s.Length > 0))
         {
-            if (s != "*") { cur = cur.Select(c => Path.Combine(c, s)).ToList(); continue; }
+            if (!s.Contains('*')) { cur = cur.Select(c => Path.Combine(c, s)).ToList(); continue; }
             var next = new List<string>();
             foreach (var c in cur)
-                try { next.AddRange(new DirectoryInfo(c).EnumerateDirectories().Where(d => (d.Attributes & FileAttributes.ReparsePoint) == 0).Select(d => d.FullName)); }
+                try { next.AddRange(new DirectoryInfo(c).EnumerateDirectories().Where(d => (d.Attributes & FileAttributes.ReparsePoint) == 0 && FileSystemName.MatchesSimpleExpression(s, d.Name)).Select(d => d.FullName)); }
                 catch (Exception e) when (IsIo(e)) { }
             cur = next;
         }
@@ -116,6 +116,10 @@ public static class Engine
     {
         ["chrome"] = "Chrome", ["msedge"] = "Edge", ["firefox"] = "Firefox", ["brave"] = "Brave", ["opera"] = "Opera",
         ["steam"] = "Steam", ["steamwebhelper"] = "Steam",
+        ["Battle.net"] = "Battle.net", ["EpicGamesLauncher"] = "Epic Games", ["EpicWebHelper"] = "Epic Games",
+        ["EADesktop"] = "EA app", ["EABackgroundService"] = "EA app", ["GalaxyClient"] = "GOG Galaxy", ["GalaxyClient Helper"] = "GOG Galaxy",
+        ["upc"] = "Ubisoft Connect", ["UplayWebCore"] = "Ubisoft Connect", ["RiotClientServices"] = "Riot Client", ["RiotClientUx"] = "Riot Client",
+        ["OneDrive"] = "OneDrive", ["ms-teams"] = "Teams", ["Teams"] = "Teams", ["Spotify"] = "Spotify", ["Discord"] = "Discord",
     };
     public static string AppName(string exe) => AppNames.TryGetValue(exe, out var n) ? n : exe;
 

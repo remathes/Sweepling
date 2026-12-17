@@ -6,15 +6,19 @@ public sealed class MainForm : Form
     readonly CheckGrid list = new();
     readonly Button scan = Theme.Secondary("Scan"), clean = Theme.Primary("Clean ticked..."), add = Theme.Secondary("Add folder..."), admin = Theme.Secondary("Restart as administrator");
     readonly Label total = Theme.Status("Press Scan to start. Scanning deletes nothing.");
+    readonly Label saved = new() { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new(12, 12, 3, 3), ForeColor = Theme.Muted, Font = Theme.Ui() };
+    readonly CheckBox weekly = new() { Text = "Clean ticked items every week", AutoSize = true, Margin = new(8, 11, 3, 3), ForeColor = Theme.Ink };
     readonly ProgressBar working = Theme.Working();
-    readonly Banner banner = new("Clean up", "Optimize for gaming", "Remove bloatware");
+    readonly Banner banner = new("Clean up", "Optimize for gaming", "Remove bloatware", "Startup apps");
+    readonly Panel updateBar = new() { Dock = DockStyle.Top, Visible = false, BackColor = Color.FromArgb(255, 246, 214), Padding = new(16, 6, 16, 6), AutoSize = true };
+    bool settingWeekly;
     readonly List<Control> pages = [];
     readonly Settings set;
     readonly Watcher watch;
     readonly Dictionary<string, ScanResult> results = [];
     bool filling, busy, cleaning;
 
-    /// <summary>Shows page 0 (clean up), 1 (gaming) or 2 (bloatware).</summary>
+    /// <summary>Shows page 0 (clean up), 1 (gaming), 2 (bloatware) or 3 (startup apps).</summary>
     public void ShowPage(int i) => banner.Selected = i;
 
     public MainForm(Settings s, Watcher w)
@@ -36,14 +40,22 @@ public sealed class MainForm : Form
         clean.Enabled = false;
         var undo = Store.Load<TweakUndo>("tweaks-undo.json");
         pages.Add(Theme.Page("Scan finds junk your PC no longer needs. Nothing is deleted until you press Clean, and Sweepling asks first. " +
-            "Right-click a row to see its files.", list, Theme.Bar(clean, scan, add, admin, working, total)));
-        pages.Add(new GamingPanel(undo));
+            "Right-click a row to see its files.", list, Theme.Bar(clean, scan, add, admin, weekly, working, total, saved)));
+        pages.Add(new GamingPanel(undo, set));
         pages.Add(new BloatPanel(undo));
+        pages.Add(new StartupPanel());
         var content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.PageBg };
         foreach (var p in pages) { p.Dock = DockStyle.Fill; p.Visible = false; content.Controls.Add(p); }
         pages[0].Visible = true;
         banner.PageChanged += i => { for (int k = 0; k < pages.Count; k++) pages[k].Visible = k == i; };
-        Controls.Add(content); Controls.Add(banner);
+        Controls.Add(content); Controls.Add(updateBar); Controls.Add(banner);
+        ShowSaved();
+        weekly.CheckedChanged += (_, _) => SetWeekly();
+        Shown += async (_, _) =>
+        {
+            settingWeekly = true; weekly.Checked = await Task.Run(() => AutoClean.Scheduled); settingWeekly = false;
+            await CheckForUpdateAsync();
+        };
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Show files...", null, (_, _) => ShowFiles());
@@ -174,8 +186,47 @@ public sealed class MainForm : Form
             }
         }
         finally { cleaning = false; Store.Log(log); Busy(false); }
+        Stats.Add(bytes); ShowSaved();
         await ScanAsync();
         Ui.ShowLog(this, "Sweepling", $"Swept away {Fmt.Size(bytes)}." + (skipped > 0 ? $" Skipped {skipped:N0} files that were in use." : ""), log);
+    }
+
+    void ShowSaved() => saved.Text = Stats.Load().Summary();
+
+    void SetWeekly()
+    {
+        if (settingWeekly) return;
+        var on = weekly.Checked;
+        if (on)
+        {
+            var ticked = Rules().Where(IsTicked).Select(r => "  " + r.Name).ToList();
+            var ask = "Clean these every Sunday at noon (or the next time the PC is on)?\n\n" + string.Join("\n", ticked) +
+                      "\n\nIt uses whatever is ticked at the time. Programs that are open are skipped, never closed. " +
+                      "Results go in Sweepling's log, and the total shows here.";
+            if (MessageBox.Show(this, ask, "Sweepling", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            { settingWeekly = true; weekly.Checked = false; settingWeekly = false; return; }
+        }
+        if (AutoClean.Set(on, Environment.ProcessPath!) is { } err)
+        {
+            MessageBox.Show(this, "Couldn't set up the weekly clean.\n\n" + err, "Sweepling", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            settingWeekly = true; weekly.Checked = !on; settingWeekly = false;
+            return;
+        }
+        Store.Log([on ? "Weekly clean turned on" : "Weekly clean turned off"]);
+    }
+
+    async Task CheckForUpdateAsync()
+    {
+        if (!set.CheckForUpdates || await Updates.CheckAsync() is not { } u || u.Version.ToString() == set.SkipVersion) return;
+        var text = new Label { AutoSize = true, Text = $"✨ Sweepling {u.Version} is out (you have {Updates.Current}).", ForeColor = Theme.Ink, Font = Theme.Semibold(), Margin = new(0, 6, 8, 0) };
+        var get = Theme.Primary("Get it"); var skip = Theme.Secondary("Skip this version"); var never = Theme.Secondary("Don't check");
+        get.Click += (_, _) => Links.Open(u.Url);
+        skip.Click += (_, _) => { set.SkipVersion = u.Version.ToString(); Store.Save("settings.json", set); updateBar.Visible = false; };
+        never.Click += (_, _) => { set.CheckForUpdates = false; Store.Save("settings.json", set); updateBar.Visible = false; };
+        var row = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
+        row.Controls.AddRange([text, get, skip, never]);
+        updateBar.Controls.Add(row);
+        updateBar.Visible = true;
     }
 
     void ShowFiles()
