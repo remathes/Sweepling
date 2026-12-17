@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/single/
+*.zip
+src-backup-*/
+.vs/
+*.user
+dist/Sweepling/
